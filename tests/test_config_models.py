@@ -7,21 +7,19 @@ from pydantic import ValidationError
 from case_study.config import load_settings
 from case_study.models import QueryPlan, ReturnRequest
 
-AZURE_ENV = {
-    "AZURE_OPENAI_ENDPOINT": "https://example.invalid/",
-    "AZURE_OPENAI_DEPLOYMENT": "demo-deployment",
-    "AZURE_OPENAI_API_VERSION": "2024-06-01",
-    "AZURE_OPENAI_API_KEY": "secret-value-123",
+GEMINI_ENV = {
+    "GEMINI_API_KEY": "secret-value-123",
+    "GEMINI_MODEL": "gemini-test-model",
 }
 
 
 class SettingsTests(unittest.TestCase):
-    def test_copilot_provider_does_not_require_azure_credentials(self):
+    def test_copilot_provider_does_not_require_gemini_credentials(self):
         settings = load_settings({"CASE_STUDY_AI_ENABLED": "true", "CASE_STUDY_AI_PROVIDER": "copilot"})
         self.assertTrue(settings.ai_enabled)
         self.assertEqual(settings.ai_provider, "copilot")
-        self.assertIsNone(settings.azure)
-        self.assertEqual(settings.missing_azure_variables, ())
+        self.assertIsNone(settings.gemini)
+        self.assertEqual(settings.missing_gemini_variables, ())
 
     def test_unknown_provider_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "CASE_STUDY_AI_PROVIDER"):
@@ -30,21 +28,28 @@ class SettingsTests(unittest.TestCase):
     def test_ai_is_disabled_by_default(self):
         settings = load_settings({})
         self.assertFalse(settings.ai_enabled)
-        self.assertIsNone(settings.azure)
+        self.assertIsNone(settings.gemini)
         self.assertIn("disabled", settings.ai_status)
 
     def test_enabled_without_all_variables_reports_names_only(self):
-        settings = load_settings({"CASE_STUDY_AI_ENABLED": "true", "AZURE_OPENAI_API_KEY": "secret-value-123"})
-        self.assertIsNone(settings.azure)
-        self.assertNotIn("AZURE_OPENAI_API_KEY", settings.missing_azure_variables)
-        self.assertIn("AZURE_OPENAI_ENDPOINT", settings.ai_status)
+        settings = load_settings({"CASE_STUDY_AI_ENABLED": "true"})
+        self.assertIsNone(settings.gemini)
+        self.assertEqual(settings.missing_gemini_variables, ("GEMINI_API_KEY",))
+        self.assertIn("GEMINI_API_KEY", settings.ai_status)
         self.assertNotIn("secret-value-123", settings.ai_status)
 
-    def test_complete_configuration_builds_azure_settings_with_masked_key(self):
-        settings = load_settings({"CASE_STUDY_AI_ENABLED": "true", **AZURE_ENV})
-        self.assertEqual(settings.azure.deployment, "demo-deployment")
+    def test_complete_configuration_builds_gemini_settings_with_masked_key(self):
+        settings = load_settings({"CASE_STUDY_AI_ENABLED": "true", **GEMINI_ENV})
+        self.assertEqual(settings.gemini.model, "gemini-test-model")
         self.assertNotIn("secret-value-123", repr(settings))
-        self.assertNotIn("secret-value-123", repr(settings.azure))
+        self.assertNotIn("secret-value-123", repr(settings.gemini))
+
+    def test_gemini_model_defaults_and_can_be_overridden(self):
+        default_settings = load_settings({"CASE_STUDY_AI_ENABLED": "true", "GEMINI_API_KEY": "key"})
+        custom_settings = load_settings(
+            {"CASE_STUDY_AI_ENABLED": "true", "GEMINI_API_KEY": "key", "GEMINI_MODEL": "custom-model"})
+        self.assertEqual(default_settings.gemini.model, "gemini-3.5-flash-lite")
+        self.assertEqual(custom_settings.gemini.model, "custom-model")
 
 
 class ContractTests(unittest.TestCase):

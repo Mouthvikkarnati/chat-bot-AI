@@ -50,8 +50,7 @@ class ModelQueryPlanner:
         except AIAuthenticationError as exc:
             logger.warning("Model query plan rejected error_type=%s", type(exc).__name__)
             raise UnsupportedQuery(
-                "Azure OpenAI authentication failed.  "
-                " check the endpoint, then restart the app."
+                "Gemini authentication failed. Check GEMINI_API_KEY, then restart the app."
             ) from exc
         except AIClientError as exc:
             logger.warning("Model query plan rejected error_type=%s", type(exc).__name__)

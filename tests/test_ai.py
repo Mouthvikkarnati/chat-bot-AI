@@ -6,13 +6,13 @@ from unittest.mock import AsyncMock, Mock, patch
 import openai
 from copilot import CopilotClient as SDKCopilotClient
 
-from case_study.ai.client import AIClientError, AzureOpenAIChatClient, CopilotAuthenticationError, CopilotChatClient
+from case_study.ai.client import AIClientError, GeminiChatClient, CopilotAuthenticationError, CopilotChatClient
 from case_study.ai.extraction import ExtractionError, ReturnExtractor
 from case_study.ai.planning import ModelQueryPlanner
-from case_study.config import AzureOpenAISettings
+from case_study.config import GeminiSettings
 from case_study.models import UnsupportedQuery
 
-SETTINGS = AzureOpenAISettings("https://example.invalid/", "demo", "2024-06-01", "secret-value-123")
+SETTINGS = GeminiSettings("secret-value-123", "gemini-test-model")
 
 
 def completion(content):
@@ -20,22 +20,32 @@ def completion(content):
     return Mock(choices=[Mock(message=message)])
 
 
-class AzureClientTests(unittest.TestCase):
+class GeminiClientTests(unittest.TestCase):
     def test_construction_does_not_create_the_sdk_client(self):
         factory = Mock()
-        AzureOpenAIChatClient(SETTINGS, client_factory=factory)
+        GeminiChatClient(SETTINGS, client_factory=factory)
         factory.assert_not_called()
 
     def test_reply_content_is_returned(self):
         sdk = Mock()
         sdk.chat.completions.create.return_value = completion('{"order_id": "ORD-1"}')
-        client = AzureOpenAIChatClient(SETTINGS, client_factory=Mock(return_value=sdk))
+        client = GeminiChatClient(SETTINGS, client_factory=Mock(return_value=sdk))
         self.assertEqual(client.complete_json("sys", "user"), '{"order_id": "ORD-1"}')
+        self.assertEqual(sdk.chat.completions.create.call_args.kwargs["model"], "gemini-test-model")
+        self.assertEqual(sdk.chat.completions.create.call_args.kwargs["response_format"], {"type": "json_object"})
+
+    def test_default_factory_uses_the_gemini_openai_compatible_endpoint(self):
+        with patch("case_study.ai.client.openai.OpenAI") as factory:
+            GeminiChatClient(SETTINGS)._client_factory(SETTINGS)
+        factory.assert_called_once_with(
+            api_key="secret-value-123",
+            base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+        )
 
     def test_sdk_errors_are_wrapped_without_leaking_the_key(self):
         sdk = Mock()
         sdk.chat.completions.create.side_effect = openai.OpenAIError("secret-value-123 leaked")
-        client = AzureOpenAIChatClient(SETTINGS, client_factory=Mock(return_value=sdk))
+        client = GeminiChatClient(SETTINGS, client_factory=Mock(return_value=sdk))
         with self.assertRaises(AIClientError) as ctx:
             client.complete_json("sys", "user")
         self.assertNotIn("secret-value-123", str(ctx.exception))
@@ -43,7 +53,7 @@ class AzureClientTests(unittest.TestCase):
     def test_empty_reply_raises(self):
         sdk = Mock()
         sdk.chat.completions.create.return_value = completion("")
-        client = AzureOpenAIChatClient(SETTINGS, client_factory=Mock(return_value=sdk))
+        client = GeminiChatClient(SETTINGS, client_factory=Mock(return_value=sdk))
         with self.assertRaises(AIClientError):
             client.complete_json("sys", "user")
 

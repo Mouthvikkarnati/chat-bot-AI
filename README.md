@@ -5,7 +5,7 @@ A small local demo with two workflows, using fictional data only:
 1. **Return & refund triage**: approve, deny or escalate return/refund requests.
 2. **Multi-agent data retrieval**: answer simple support questions with fixed, parameterized SQL.
 
-A Streamlit page (`app.py`) is the only UI. Its **Chat** tab answers plain-English questions through Azure OpenAI (orders and returns by customer and date, product availability, account information, recent refunds). Nothing is sent to real systems: no refunds, shipping labels or emails.
+A Streamlit page (`app.py`) is the only UI. Its **Chat** tab answers plain-English questions through Gemini (orders and returns by customer and date, product availability, account information, recent refunds). Nothing is sent to real systems: no refunds, shipping labels or emails.
 
 ## Quickstart (Windows PowerShell)
 
@@ -24,7 +24,7 @@ The database (`case_study.db` by default) is created with fictional customers an
 ..\.venv\Scripts\python -m unittest discover -s tests -t . -p "test_*.py"
 ```
 
-Tests are hermetic: AI clients are mocked, and each test uses a temporary database. No Azure calls are made.
+Tests are hermetic: AI clients are mocked, and each test uses a temporary database. No Gemini calls are made.
 
 ## Configuration (environment variables)
 
@@ -33,15 +33,13 @@ Tests are hermetic: AI clients are mocked, and each test uses a temporary databa
 | `CASE_STUDY_DB` | `case_study.db` | SQLite file path |
 | `LOG_LEVEL` | `INFO` | Python logging level |
 | `CASE_STUDY_AI_ENABLED` | `false` | Must be `true` to use either AI provider |
-| `CASE_STUDY_AI_PROVIDER` | `azure` | AI provider to use |
-| `AZURE_OPENAI_ENDPOINT` | — | Placeholder: your resource endpoint |
-| `AZURE_OPENAI_DEPLOYMENT` | — | Placeholder: deployment name |
-| `AZURE_OPENAI_API_VERSION` | — | Placeholder: API version |
-| `AZURE_OPENAI_API_KEY` | — | Placeholder: key, never printed or logged |
+| `CASE_STUDY_AI_PROVIDER` | `gemini` | AI provider to use (`gemini` or `copilot`) |
+| `GEMINI_API_KEY` | — | Gemini API key; never printed or logged |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model name |
 
-See [.env.example](.env.example) for placeholders. Copy the values into a local `.env` file (git-ignored, loaded automatically at startup; real environment variables take precedence). Do not commit real values. Chat requires a configured AI provider. Azure settings are needed only when `CASE_STUDY_AI_PROVIDER=azure`.
+See [.env.example](.env.example) for placeholders. Copy the values into a local `.env` file (git-ignored, loaded automatically at startup; real environment variables take precedence). Do not commit real values. Gemini settings are needed only when `CASE_STUDY_AI_PROVIDER=gemini`.
 
-If Chat reports an Azure authentication failure, ask the resource owner to verify the API key and matching endpoint. Update the local configuration and restart the app; the app cannot answer AI questions until Azure accepts the credentials.
+AI stays disabled unless `CASE_STUDY_AI_ENABLED=true`. Gemini uses Google's OpenAI-compatible API endpoint; set `GEMINI_API_KEY` and optionally `GEMINI_MODEL` in `.env`. If Chat reports an authentication failure, verify the key in Google AI Studio and restart the app.
 
 ## How it works
 
@@ -75,9 +73,9 @@ case_study/
   database.py               schema, migration, seed data
   repository.py             the only writer of application tables
   monitoring.py             audit events and timings
-  ai/client.py              Azure OpenAI adapter (no calls at import)
+  ai/client.py              Gemini and Copilot adapters (no calls at import)
   ai/extraction.py          return-request extraction from free text
-  ai/planning.py            query planning (Azure model proposes a validated plan)
+  ai/planning.py            query planning (selected AI provider proposes a validated plan)
   services/triage.py        triage workflow
   services/retrieval.py     retrieval workflow
   services/sql_compiler.py  allowlisted SQL templates
@@ -97,7 +95,7 @@ All public classes and functions have docstrings. The main entry points:
   - `submit_text(text, customer, request_type) -> TriageResult`
 - `case_study.services.retrieval.RetrievalService(repo, monitor, planner)`:
   - `search(text, default_year) -> RetrievalResult`
-- `case_study.ai.client.AzureOpenAIChatClient(settings)`: Azure adapter; raises `AIClientError` on failure, without exposing the key.
+- `case_study.ai.client.GeminiChatClient(settings)`: Gemini adapter; raises `AIClientError` on failure, without exposing the key.
 
 Invalid input raises `pydantic.ValidationError`, which is a subclass of `ValueError`. View full docstrings with `python -m pydoc case_study.services.triage`.
 
@@ -105,8 +103,8 @@ Invalid input raises `pydantic.ValidationError`, which is a subclass of `ValueEr
 
 - No authentication: the dashboard shows all customer and audit data to anyone who can open it. Run locally with synthetic data only.
 - SQLite stores request text and results in plain text.
-- Azure credentials come from environment variables or the local `.env`. Credentials are never intentionally included in prompts or application logs.
-- AI is enabled by `CASE_STUDY_AI_ENABLED=true` in `.env`. Live use needs organisational approval; the tests never call Azure.
+- Gemini credentials come from environment variables or the local `.env`. Credentials are never intentionally included in prompts or application logs.
+- AI is enabled by `CASE_STUDY_AI_ENABLED=true` in `.env`. Live use needs organisational approval; tests never call Gemini.
 
 ## Release notes
 

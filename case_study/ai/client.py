@@ -10,9 +10,10 @@ from typing import Any, Protocol
 import openai
 from copilot import CopilotClient, JsonRpcError, RuntimeConnection
 
-from ..config import AzureOpenAISettings
+from ..config import GeminiSettings
 
 logger = logging.getLogger(__name__)
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 
 
 class AIClientError(Exception):
@@ -33,19 +34,18 @@ class ChatClient(Protocol):
     def complete_json(self, system_prompt: str, user_content: str) -> str: ...
 
 
-def _default_factory(settings: AzureOpenAISettings) -> Any:
-    return openai.AzureOpenAI(
-        azure_endpoint=settings.endpoint,
-        api_version=settings.api_version,
+def _default_factory(settings: GeminiSettings) -> Any:
+    return openai.OpenAI(
         api_key=settings.api_key,
+        base_url=GEMINI_BASE_URL,
     )
 
 
-class AzureOpenAIChatClient:
-    """Sends a system prompt and one user message, and returns the raw JSON text reply."""
+class GeminiChatClient:
+    """Sends a system prompt and one user message to Gemini, returning its raw JSON text reply."""
 
-    def __init__(self, settings: AzureOpenAISettings,
-                 client_factory: Callable[[AzureOpenAISettings], Any] = _default_factory):
+    def __init__(self, settings: GeminiSettings,
+                 client_factory: Callable[[GeminiSettings], Any] = _default_factory):
         self._settings = settings
         self._client_factory = client_factory
         self._client: Any = None
@@ -55,22 +55,22 @@ class AzureOpenAIChatClient:
             self._client = self._client_factory(self._settings)
         try:
             response = self._client.chat.completions.create(
-                model=self._settings.deployment,
+                model=self._settings.model,
                 messages=[{"role": "system", "content": system_prompt},
                           {"role": "user", "content": user_content}],
                 response_format={"type": "json_object"},
-                max_completion_tokens=1000,
+                max_tokens=1000,
             )
         except openai.AuthenticationError as exc:
-            logger.warning("Azure OpenAI request failed error_type=%s", type(exc).__name__)
-            raise AIAuthenticationError("Azure OpenAI authentication failed.") from exc
+            logger.warning("Gemini request failed error_type=%s", type(exc).__name__)
+            raise AIAuthenticationError("Gemini authentication failed.") from exc
         except openai.OpenAIError as exc:
-            logger.warning("Azure OpenAI request failed error_type=%s", type(exc).__name__)
+            logger.warning("Gemini request failed error_type=%s", type(exc).__name__)
             raise AIClientError("The AI service request failed.") from exc
         content = response.choices[0].message.content if response.choices else None
         if not content:
             finish_reason = response.choices[0].finish_reason if response.choices else None
-            logger.warning("Azure OpenAI returned no content finish_reason=%s", finish_reason)
+            logger.warning("Gemini returned no content finish_reason=%s", finish_reason)
             raise AIClientError("The AI service returned no content.")
         return content
 

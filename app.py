@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from typing import NamedTuple
 
-from case_study.ai.client import AzureOpenAIChatClient, CopilotChatClient
+from case_study.ai.client import CopilotChatClient, GeminiChatClient
 from case_study.ai.extraction import ReturnExtractor
 from case_study.ai.planning import ModelQueryPlanner
 from case_study.config import load_settings
@@ -44,8 +44,8 @@ def build_services(connection, settings) -> Services:
     client = None
     if settings.ai_enabled and settings.ai_provider == "copilot":
         client = CopilotChatClient()
-    elif settings.azure:
-        client = AzureOpenAIChatClient(settings.azure)
+    elif settings.gemini:
+        client = GeminiChatClient(settings.gemini)
     extractor = ReturnExtractor(client) if client else None
     retrieval = RetrievalService(repo, monitor, ModelQueryPlanner(client)) if client else None
     return Services(
@@ -124,15 +124,15 @@ def render_chat(services, settings):
                "account details for John Doe; recent refunds.")
     if services.retrieval is None:
         if not settings.ai_enabled:
-            provider = "GitHub Copilot" if settings.ai_provider == "copilot" else "Azure OpenAI"
+            provider = "GitHub Copilot" if settings.ai_provider == "copilot" else "Gemini"
             st.error(f"{provider} is not configured because AI is disabled. "
                      "Set CASE_STUDY_AI_ENABLED=true in .env and restart the app.")
-        elif settings.missing_azure_variables:
-            missing = ", ".join(settings.missing_azure_variables)
-            st.error(f"Azure OpenAI is not configured. Missing settings: {missing}. "
+        elif settings.missing_gemini_variables:
+            missing = ", ".join(settings.missing_gemini_variables)
+            st.error(f"Gemini is not configured. Missing settings: {missing}. "
                      "Add them to .env and restart the app.")
         else:
-            st.error("Azure OpenAI is enabled but unavailable. Check the configuration and restart the app.")
+            st.error("Gemini is enabled but unavailable. Check the configuration and restart the app.")
         return
     history = st.session_state.setdefault("chat_history", [])
     for entry in history:
